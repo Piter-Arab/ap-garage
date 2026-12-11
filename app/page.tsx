@@ -2,13 +2,12 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { requireAuth } from "@/lib/auth";
 
-async function HomeRedirect() {
+async function HomeRedirect(): Promise<never> {
   const user = await requireAuth();
   if (user.isAdmin) {
     redirect("/admin/categories");
   }
   redirect(`/garage/${user.username}`);
-  return <></>;
 }
 
 export default function HomePage() {

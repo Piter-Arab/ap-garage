@@ -1,21 +1,10 @@
 import { del } from "@vercel/blob";
-
-export function isVercelBlobUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return (
-      url.protocol === "https:" &&
-      url.hostname.endsWith(".public.blob.vercel-storage.com")
-    );
-  } catch {
-    return false;
-  }
-}
+import { isPrivateBlobUrl } from "./blob-url";
 
 export async function deleteBlobIfManaged(
   url: string | null | undefined,
 ): Promise<void> {
-  if (!url || !isVercelBlobUrl(url) || !process.env.BLOB_READ_WRITE_TOKEN) {
+  if (!url || !isPrivateBlobUrl(url) || !process.env.BLOB_READ_WRITE_TOKEN) {
     return;
   }
 

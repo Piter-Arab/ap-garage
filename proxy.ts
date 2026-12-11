@@ -8,7 +8,7 @@ export async function proxy(request: NextRequest) {
 
   const { pathname } = request.nextUrl;
 
-  if (pathname === "/api/upload") {
+  if (pathname === "/api/upload" || pathname === "/api/blob") {
     return NextResponse.next();
   }
 

@@ -11,6 +11,7 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import { useState, useTransition } from "react";
+import { getCarImageSrc } from "@/lib/blob-url";
 import { formatPln } from "@/lib/format";
 import { deleteCarAction } from "../actions";
 import { CarFormModal } from "./car-form-modal";
@@ -45,6 +46,7 @@ export function CarCard({
   const [isDeleting, startDeleteTransition] = useTransition();
 
   const carHref = `/garage/${ownerUsername}/car/${car.id}`;
+  const imageSrc = getCarImageSrc(car.imageUrl);
 
   function handleDelete() {
     setDeleteError(null);
@@ -62,11 +64,12 @@ export function CarCard({
       <article className="flex flex-col overflow-hidden rounded-2xl border border-subtle bg-elevated transition-colors hover:border-strong">
         <Link href={carHref} className="group flex flex-1 flex-col">
           <div className="relative aspect-[16/10] w-full overflow-hidden border-b border-subtle bg-surface">
-            {car.imageUrl ? (
+            {imageSrc ? (
               <Image
-                src={car.imageUrl}
+                src={imageSrc}
                 alt={car.name}
                 fill
+                unoptimized
                 sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
                 className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
               />

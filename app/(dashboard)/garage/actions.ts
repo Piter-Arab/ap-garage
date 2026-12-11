@@ -6,7 +6,8 @@ import { z } from "zod";
 import { db } from "@/db";
 import { cars } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
-import { deleteBlobIfManaged, isVercelBlobUrl } from "@/lib/blob";
+import { deleteBlobIfManaged } from "@/lib/blob";
+import { isPrivateBlobUrl } from "@/lib/blob-url";
 
 export interface CarMutationResult {
   error: string | null;
@@ -21,7 +22,7 @@ const optionalImageUrlSchema = z
   .optional()
   .transform((value) => (value && value.length > 0 ? value : null))
   .refine(
-    (value) => value === null || isVercelBlobUrl(value),
+    (value) => value === null || isPrivateBlobUrl(value),
     "Nieprawidłowy adres zdjęcia.",
   );
 

@@ -1,9 +1,9 @@
 "use client";
 
-import { upload } from "@vercel/blob/client";
 import { AlertCircle, Camera, ImageOff, Loader2, Save, X } from "lucide-react";
 import Image from "next/image";
 import { type ChangeEvent, type FormEvent, useEffect, useState } from "react";
+import { getCarImageSrc } from "@/lib/blob-url";
 import { compressImageToWebp } from "@/lib/image-compress";
 import { createCarAction, updateCarAction } from "../actions";
 
@@ -21,6 +21,11 @@ interface CarFormModalProps {
   onClose: () => void;
 }
 
+interface UploadApiResponse {
+  url?: string;
+  error?: string;
+}
+
 export function CarFormModal({ userId, car, onClose }: CarFormModalProps) {
   const isEditing = Boolean(car);
 
@@ -33,7 +38,7 @@ export function CarFormModal({ userId, car, onClose }: CarFormModalProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploadedBlobUrl, setUploadedBlobUrl] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(
-    car?.imageUrl ?? null,
+    getCarImageSrc(car?.imageUrl),
   );
   const [statusLabel, setStatusLabel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -104,17 +109,28 @@ export function CarFormModal({ userId, car, onClose }: CarFormModalProps) {
           const compressed = await compressImageToWebp(selectedFile);
 
           setStatusLabel("Przesyłanie zdjęcia...");
-          const blob = await upload(
-            `cars/${userId}/${compressed.name}`,
-            compressed,
-            {
-              access: "public",
-              handleUploadUrl: "/api/upload",
-            },
-          );
+          const formData = new FormData();
+          formData.append("file", compressed);
+          formData.append("userId", userId);
 
-          finalImageUrl = blob.url;
-          setUploadedBlobUrl(blob.url);
+          const response = await fetch("/api/upload", {
+            method: "POST",
+            body: formData,
+          });
+
+          const data = (await response
+            .json()
+            .catch(() => ({}))) as UploadApiResponse;
+
+          if (!response.ok || !data.url) {
+            throw new Error(
+              data.error ??
+                `Błąd przesyłania zdjęcia (HTTP ${response.status}).`,
+            );
+          }
+
+          finalImageUrl = data.url;
+          setUploadedBlobUrl(data.url);
         }
       }
 

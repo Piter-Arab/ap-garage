@@ -8,6 +8,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { cars, categories, tasks, users } from "@/db/schema";
 import { requireAuth } from "@/lib/auth";
+import { getCarImageSrc } from "@/lib/blob-url";
 import { formatPln } from "@/lib/format";
 import type { CarCategoryItem, CarTaskItem } from "@/lib/tasks";
 import { CarTasksWorkspace } from "./car-tasks-workspace";
@@ -95,6 +96,7 @@ async function CarDetailContent({ params }: CarDetailPageProps) {
   const urgentGrosze = formattedTasks
     .filter((item) => !item.isDone && item.priority === "urgent")
     .reduce((sum, item) => sum + item.priceGrosze, 0);
+  const imageSrc = getCarImageSrc(carRow.imageUrl);
 
   return (
     <div className="space-y-5">
@@ -118,11 +120,12 @@ async function CarDetailContent({ params }: CarDetailPageProps) {
       <section className="overflow-hidden rounded-2xl border border-subtle bg-elevated">
         <div className="grid grid-cols-1 md:grid-cols-3">
           <div className="relative aspect-[16/9] bg-surface md:aspect-auto md:min-h-[180px]">
-            {carRow.imageUrl ? (
+            {imageSrc ? (
               <Image
-                src={carRow.imageUrl}
+                src={imageSrc}
                 alt={carRow.name}
                 fill
+                unoptimized
                 sizes="(max-width: 768px) 100vw, 33vw"
                 className="object-cover"
               />

@@ -1,13 +1,15 @@
-import { count, desc, eq, sql } from "drizzle-orm";
+import { asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { CarFront, Eye, Wrench } from "lucide-react";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { db } from "@/db";
-import { cars, tasks, users } from "@/db/schema";
+import { cars, categories, tasks, users } from "@/db/schema";
 import { requireAuth } from "@/lib/auth";
+import { buildGarageFinanceSummary } from "@/lib/finance";
 import { formatPln } from "@/lib/format";
 import { AddCarCard } from "./add-car-card";
 import { CarCard, type GarageCarItem } from "./car-card";
+import { GarageFinanceSummary } from "./garage-finance-summary";
 
 interface GaragePageProps {
   params: Promise<{ username: string }>;
@@ -36,22 +38,34 @@ async function GarageContent({ params }: GaragePageProps) {
 
   const isOwner = currentUser.id === garageOwner.id;
 
-  const carRows = await db
-    .select({
-      id: cars.id,
-      name: cars.name,
-      year: cars.year,
-      notes: cars.notes,
-      imageUrl: cars.imageUrl,
-      totalTasks: count(tasks.id),
-      openTasks: sql<number>`count(${tasks.id}) filter (where ${tasks.isDone} = false)::int`,
-      totalPriceGrosze: sql<number>`coalesce(sum(${tasks.priceGrosze}), 0)::int`,
-    })
-    .from(cars)
-    .leftJoin(tasks, eq(tasks.carId, cars.id))
-    .where(eq(cars.userId, garageOwner.id))
-    .groupBy(cars.id)
-    .orderBy(desc(cars.createdAt));
+  const [carRows, categoryRows] = await Promise.all([
+    db
+      .select({
+        id: cars.id,
+        name: cars.name,
+        year: cars.year,
+        notes: cars.notes,
+        imageUrl: cars.imageUrl,
+        totalTasks: count(tasks.id),
+        openTasks: sql<number>`count(${tasks.id}) filter (where ${tasks.isDone} = false)::int`,
+        totalPriceGrosze: sql<number>`coalesce(sum(${tasks.priceGrosze}), 0)::int`,
+      })
+      .from(cars)
+      .leftJoin(tasks, eq(tasks.carId, cars.id))
+      .where(eq(cars.userId, garageOwner.id))
+      .groupBy(cars.id)
+      .orderBy(desc(cars.createdAt)),
+    db
+      .select({
+        id: categories.id,
+        name: categories.name,
+        slug: categories.slug,
+        color: categories.color,
+        sortOrder: categories.sortOrder,
+      })
+      .from(categories)
+      .orderBy(asc(categories.sortOrder), asc(categories.createdAt)),
+  ]);
 
   const formattedCars: GarageCarItem[] = carRows.map((row) => ({
     id: row.id,
@@ -64,10 +78,27 @@ async function GarageContent({ params }: GaragePageProps) {
     totalPriceGrosze: Number(row.totalPriceGrosze),
   }));
 
-  const totalGarageBudget = formattedCars.reduce(
-    (sum, item) => sum + item.totalPriceGrosze,
-    0,
+  const carIds = formattedCars.map((car) => car.id);
+  const garageTaskRows =
+    carIds.length > 0
+      ? await db
+          .select({
+            carId: tasks.carId,
+            categoryId: tasks.categoryId,
+            priceGrosze: tasks.priceGrosze,
+            priority: tasks.priority,
+            isDone: tasks.isDone,
+          })
+          .from(tasks)
+          .where(inArray(tasks.carId, carIds))
+      : [];
+
+  const garageFinance = buildGarageFinanceSummary(
+    categoryRows,
+    formattedCars.map((car) => ({ id: car.id, name: car.name })),
+    garageTaskRows,
   );
+
   const totalOpenTasks = formattedCars.reduce(
     (sum, item) => sum + item.openTasks,
     0,
@@ -119,7 +150,7 @@ async function GarageContent({ params }: GaragePageProps) {
               Budżet
             </p>
             <p className="mt-0.5 font-mono text-sm font-semibold text-primary">
-              {formatPln(totalGarageBudget)}
+              {formatPln(garageFinance.totalGrosze)}
             </p>
           </div>
         </div>
@@ -154,6 +185,11 @@ async function GarageContent({ params }: GaragePageProps) {
           {isOwner ? <AddCarCard userId={garageOwner.id} /> : null}
         </section>
       )}
+
+      <GarageFinanceSummary
+        summary={garageFinance}
+        ownerUsername={garageOwner.username}
+      />
 
       {formattedCars.length > 0 ? (
         <p className="flex items-center gap-1.5 text-xs text-muted">

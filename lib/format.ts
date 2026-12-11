@@ -7,8 +7,21 @@ const plnFormatter = new Intl.NumberFormat("pl-PL", {
   maximumFractionDigits: 2,
 });
 
+const compactPlnFormatter = new Intl.NumberFormat("pl-PL", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+
 export function formatPln(grosze: number): string {
   return plnFormatter.format(grosze / 100);
+}
+
+export function formatCompactPln(grosze: number): string {
+  const pln = grosze / 100;
+  if (pln < 1000) {
+    return `${Math.round(pln)} zł`;
+  }
+  return `${compactPlnFormatter.format(pln)} zł`;
 }
 
 export function parsePlnToGrosze(raw: string): number | null {

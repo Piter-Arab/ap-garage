@@ -1,5 +1,5 @@
 import { and, asc, desc, eq } from "drizzle-orm";
-import { ArrowLeft, CarFront, Eye } from "lucide-react";
+import { ArrowLeft, CarFront, Eye, PieChart } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -9,8 +9,10 @@ import { db } from "@/db";
 import { cars, categories, tasks, users } from "@/db/schema";
 import { requireAuth } from "@/lib/auth";
 import { getCarImageSrc } from "@/lib/blob-url";
+import { buildCarFinanceSummary } from "@/lib/finance";
 import { formatPln } from "@/lib/format";
 import type { CarCategoryItem, CarTaskItem } from "@/lib/tasks";
+import { CarFinanceCharts } from "./car-finance-charts";
 import { CarTasksWorkspace } from "./car-tasks-workspace";
 
 interface CarDetailPageProps {
@@ -78,6 +80,7 @@ async function CarDetailContent({ params }: CarDetailPageProps) {
   }
 
   const isOwner = currentUser.id === carRow.ownerId;
+  const imageSrc = getCarImageSrc(carRow.imageUrl);
 
   const formattedCategories: CarCategoryItem[] = categoryRows;
   const formattedTasks: CarTaskItem[] = taskRows.map((row) => ({
@@ -85,22 +88,14 @@ async function CarDetailContent({ params }: CarDetailPageProps) {
     createdAt: row.createdAt.toISOString(),
   }));
 
-  const totalBudgetGrosze = formattedTasks.reduce(
-    (sum, item) => sum + item.priceGrosze,
-    0,
+  const financeSummary = buildCarFinanceSummary(
+    formattedCategories,
+    formattedTasks,
   );
-  const spentGrosze = formattedTasks
-    .filter((item) => item.isDone)
-    .reduce((sum, item) => sum + item.priceGrosze, 0);
-  const remainingGrosze = totalBudgetGrosze - spentGrosze;
-  const urgentGrosze = formattedTasks
-    .filter((item) => !item.isDone && item.priority === "urgent")
-    .reduce((sum, item) => sum + item.priceGrosze, 0);
-  const imageSrc = getCarImageSrc(carRow.imageUrl);
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <Link
           href={`/garage/${carRow.ownerUsername}`}
           className="inline-flex h-10 items-center gap-2 rounded-xl border border-subtle bg-surface px-3.5 text-sm text-secondary transition-colors hover:border-strong hover:text-primary"
@@ -109,17 +104,30 @@ async function CarDetailContent({ params }: CarDetailPageProps) {
           Powrót do garażu
         </Link>
 
-        {!isOwner ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-strong bg-surface px-3 py-1 text-xs font-medium text-secondary">
-            <Eye className="h-3.5 w-3.5" />
-            Podgląd garażu @{carRow.ownerUsername} (read-only)
-          </span>
-        ) : null}
+        <div className="flex items-center gap-2">
+          <a
+            href="#finanse"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-subtle bg-surface px-3.5 text-xs font-medium text-secondary transition-colors hover:border-strong hover:text-primary"
+          >
+            <PieChart className="h-3.5 w-3.5" />
+            Wykresy
+          </a>
+
+          {!isOwner ? (
+            <span className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-strong bg-surface px-3 text-xs font-medium text-secondary">
+              <Eye className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">
+                Podgląd @{carRow.ownerUsername} (read-only)
+              </span>
+              <span className="sm:hidden">Read-only</span>
+            </span>
+          ) : null}
+        </div>
       </div>
 
       <section className="overflow-hidden rounded-2xl border border-subtle bg-elevated">
         <div className="grid grid-cols-1 md:grid-cols-3">
-          <div className="relative aspect-[16/9] bg-surface md:aspect-auto md:min-h-[180px]">
+          <div className="relative aspect-[16/9] bg-surface md:aspect-auto md:min-h-[200px]">
             {imageSrc ? (
               <Image
                 src={imageSrc}
@@ -153,39 +161,60 @@ async function CarDetailContent({ params }: CarDetailPageProps) {
               ) : null}
             </div>
 
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <div className="rounded-xl border border-subtle bg-surface px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-muted">
-                  Cały budżet
-                </p>
-                <p className="mt-0.5 font-mono text-sm font-semibold text-primary">
-                  {formatPln(totalBudgetGrosze)}
-                </p>
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="rounded-xl border border-subtle bg-surface px-3 py-2">
+                  <p className="text-[10px] uppercase tracking-wider text-muted">
+                    Cały budżet
+                  </p>
+                  <p className="mt-0.5 font-mono text-sm font-semibold text-primary">
+                    {formatPln(financeSummary.totalGrosze)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-subtle bg-surface px-3 py-2">
+                  <p className="text-[10px] uppercase tracking-wider text-muted">
+                    Wydane
+                  </p>
+                  <p className="mt-0.5 font-mono text-sm font-semibold text-priority-chill">
+                    {formatPln(financeSummary.spentGrosze)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-subtle bg-surface px-3 py-2">
+                  <p className="text-[10px] uppercase tracking-wider text-muted">
+                    Pozostało
+                  </p>
+                  <p className="mt-0.5 font-mono text-sm font-semibold text-primary">
+                    {formatPln(financeSummary.remainingGrosze)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-subtle bg-surface px-3 py-2">
+                  <p className="text-[10px] uppercase tracking-wider text-muted">
+                    Pali się
+                  </p>
+                  <p className="mt-0.5 font-mono text-sm font-semibold text-priority-urgent">
+                    {formatPln(financeSummary.urgentOpenGrosze)}
+                  </p>
+                </div>
               </div>
-              <div className="rounded-xl border border-subtle bg-surface px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-muted">
-                  Wydane
-                </p>
-                <p className="mt-0.5 font-mono text-sm font-semibold text-priority-chill">
-                  {formatPln(spentGrosze)}
-                </p>
-              </div>
-              <div className="rounded-xl border border-subtle bg-surface px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-muted">
-                  Pozostało
-                </p>
-                <p className="mt-0.5 font-mono text-sm font-semibold text-primary">
-                  {formatPln(remainingGrosze)}
-                </p>
-              </div>
-              <div className="rounded-xl border border-subtle bg-surface px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-muted">
-                  Pali się
-                </p>
-                <p className="mt-0.5 font-mono text-sm font-semibold text-priority-urgent">
-                  {formatPln(urgentGrosze)}
-                </p>
-              </div>
+
+              {financeSummary.totalGrosze > 0 ? (
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] text-muted">
+                    <span>Postęp realizacji budżetu</span>
+                    <span className="font-mono text-secondary">
+                      {financeSummary.completionPercent}% (
+                      {financeSummary.doneTasks}/{financeSummary.totalTasks}{" "}
+                      zadań)
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface">
+                    <div
+                      className="h-full rounded-full bg-priority-chill transition-all"
+                      style={{ width: `${financeSummary.completionPercent}%` }}
+                    />
+                  </div>
+                </div>
+              ) : null}
             </div>
           </div>
         </div>
@@ -197,6 +226,8 @@ async function CarDetailContent({ params }: CarDetailPageProps) {
         tasks={formattedTasks}
         isOwner={isOwner}
       />
+
+      <CarFinanceCharts summary={financeSummary} />
     </div>
   );
 }

@@ -268,7 +268,10 @@ export function CarFinanceCharts({ summary }: CarFinanceChartsProps) {
                 Wydane
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-xs bg-border-strong" />
+                <span
+                  className="h-2.5 w-2.5 rounded-xs"
+                  style={{ backgroundColor: "var(--border-strong)" }}
+                />
                 Planowane
               </span>
               <BarChart3 className="hidden h-4 w-4 text-muted sm:block" />
